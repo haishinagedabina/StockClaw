@@ -1,0 +1,17 @@
+node_modules
+dist
+coverage
+.git
+.gitignore
+.DS_Store
+Thumbs.db
+.vscode
+.idea
+*.log
+*.log.*
+data
+memory
+config/llm.local.toml
+config/llm.local.json
+config/mcporter.json
+config/telegram.json

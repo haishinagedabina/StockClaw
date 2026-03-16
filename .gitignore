@@ -57,6 +57,7 @@ server.err.log
 /tmp_e2e_result.json
 /.clawhub/
 /temp-clawhub-skills/
+/\.worktrees/
 /AGENTS.md
 /docs/
 /study/

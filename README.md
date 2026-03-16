@@ -150,6 +150,34 @@ npm install
 npm start
 ```
 
+## Docker
+
+You can also run StockClaw in Docker with persisted local state:
+
+```bash
+docker compose up --build
+```
+
+The Compose setup:
+
+- exposes the app on `http://127.0.0.1:1657`
+- binds `config`, `data`, and `memory` into the container so local config and runtime state survive rebuilds
+- sets `STOCK_CLAW_HOST=0.0.0.0` so the web UI is reachable from outside the container
+- includes Python 3 and `uv` so built-in Python-based skills can run inside the container
+
+If you already have local config files such as `config/llm.local.toml`, the container will reuse them automatically.
+
+On a fresh machine, first boot can still run the same interactive setup flow. Keep the Compose process attached so you can answer the prompts, or create the config files manually before startup.
+
+Useful commands:
+
+```bash
+docker compose up --build
+docker compose up -d --build
+docker compose logs -f stock-claw
+docker compose down
+```
+
 On first startup, the app guides local setup for:
 
 - the single local LLM config file at `config/llm.local.toml`
@@ -191,6 +219,12 @@ Default address:
 
 ```text
 http://127.0.0.1:8000
+```
+
+Docker Compose address:
+
+```text
+http://127.0.0.1:1657
 ```
 
 ## What It Loads On Startup

@@ -1,0 +1,19 @@
+services:
+  stock-claw:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: stock-claw
+    init: true
+    stdin_open: true
+    tty: true
+    ports:
+      - "1657:1657"
+    environment:
+      STOCK_CLAW_HOST: 0.0.0.0
+      STOCK_CLAW_PORT: 1657
+    volumes:
+      - ./config:/app/config
+      - ./data:/app/data
+      - ./memory:/app/memory
+    restart: unless-stopped
