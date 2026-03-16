@@ -159,7 +159,11 @@ export function tokenizeCommand(command: string): string[] {
     if (quote) {
       if (char === quote) {
         quote = null;
-      } else if (char === "\\" && index + 1 < command.length) {
+      } else if (
+        char === "\\" &&
+        index + 1 < command.length &&
+        command[index + 1] === quote
+      ) {
         current += command[index + 1];
         index += 1;
       } else {
@@ -234,6 +238,50 @@ export async function runLocalShellCommand(
   const args = isWindows
     ? ["-NoProfile", "-NonInteractive", "-Command", command]
     : ["-lc", command];
+
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, args, {
+      cwd,
+      env: process.env,
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+
+    let stdout = "";
+    let stderr = "";
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error(`Command timed out after ${timeoutMs}ms.`));
+    }, timeoutMs);
+
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk.toString();
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk.toString();
+    });
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({
+        stdout: stdout.trim(),
+        stderr: stderr.trim(),
+        exitCode: code,
+      });
+    });
+  });
+}
+
+export async function runLocalProgram(
+  executable: string,
+  args: string[],
+  options: { cwd?: string; timeoutMs?: number } = {},
+): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
+  const timeoutMs = Math.max(1000, Math.min(options.timeoutMs ?? 20000, 120000));
+  const cwd = options.cwd || process.cwd();
 
   return new Promise((resolve, reject) => {
     const child = spawn(executable, args, {

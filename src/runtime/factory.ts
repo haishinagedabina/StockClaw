@@ -31,6 +31,9 @@ import { SessionService } from "../sessions/service.js";
 import { SkillRegistry } from "../skills/registry.js";
 import { AppSessionStore, BacktestJobStore, BacktestStore, CronStore, SpawnStore } from "../state/index.js";
 import { TelegramDeliveryGateway } from "../telegram/delivery.js";
+import { DailyStockAnalysisExportRunner } from "../integrations/daily-stock-analysis/export-runner.js";
+import { SharedRuntimeProvider } from "../integrations/daily-stock-analysis/shared-runtime-provider.js";
+import { TradingRuntimeExchangeService } from "../integrations/daily-stock-analysis/service.js";
 import { ToolCatalog } from "../tools/catalog.js";
 import { ToolRegistry } from "../tools/registry.js";
 import type { RestartController } from "../restart/controller.js";
@@ -56,6 +59,18 @@ export async function createApplicationRuntime(
   await ensureBootstrapMemoryFiles(memory);
   const portfolio = new PortfolioStore(env.STOCK_CLAW_PORTFOLIO_PATH || "data/portfolio.json");
   const reviews = new ReviewArtifactStore(env.STOCK_CLAW_REVIEW_ROOT || "data");
+  const tradingRuntimeExchange =
+    env.STOCK_CLAW_SHARED_RUNTIME_ROOT
+      ? new TradingRuntimeExchangeService(
+          new SharedRuntimeProvider(env.STOCK_CLAW_SHARED_RUNTIME_ROOT),
+          env.STOCK_CLAW_DSA_EXPORT_COMMAND_PREFIX
+            ? new DailyStockAnalysisExportRunner({
+                commandPrefix: env.STOCK_CLAW_DSA_EXPORT_COMMAND_PREFIX,
+                cwd: env.STOCK_CLAW_DSA_EXPORT_CWD,
+              })
+            : null,
+        )
+      : null;
   const sessions = new SessionService(
     new AppSessionStore(env.STOCK_CLAW_APP_SESSION_PATH || "data/app-sessions.json"),
   );
@@ -162,6 +177,7 @@ export async function createApplicationRuntime(
     policy,
     spawnService,
     runtimeLogger,
+    tradingRuntimeExchange,
   );
   const orchestrator = new Orchestrator(
     prompts,

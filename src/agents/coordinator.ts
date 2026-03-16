@@ -18,6 +18,11 @@ import { resolveWorkflowName, type RootWorkflowName } from "../orchestrator/work
 import { SessionSpawnService } from "./spawn-service.js";
 import { AgentProfileRegistry } from "../control/agent-profiles.js";
 import { ToolPolicyService } from "../control/tool-policy.js";
+import {
+  inferTradingDateKey,
+  renderWorkflowContext,
+  TradingRuntimeExchangeService,
+} from "../integrations/daily-stock-analysis/service.js";
 import { renderTelegramAttachmentContext } from "../telegram/inbound.js";
 import { ROOT_AGENT_PROFILE_ID } from "../types.js";
 import type {
@@ -38,6 +43,7 @@ export class ResearchCoordinator {
     private readonly policy: ToolPolicyService,
     private readonly spawns: SessionSpawnService,
     private readonly runtimeLogger: RuntimeEventLogger | null = null,
+    private readonly tradingRuntimeExchange: TradingRuntimeExchangeService | null = null,
   ) {}
 
   async runRootTurn(request: UserRequest): Promise<SpecialistResult> {
@@ -57,7 +63,7 @@ export class ResearchCoordinator {
     const run = await this.piRuntime.runPersistent({
       sessionKey: request.sessionId,
       systemPrompt: await this.buildSystemPrompt(profile.id),
-      userPrompt: await this.buildRootTask(request.message, request.metadata, workflowName),
+      userPrompt: await this.buildRootTask(request.message, request.metadata, workflowName, request.timestamp),
       customTools: this.policy.createTools(profile.id, {
         sessionKey: request.sessionId,
         profileId: profile.id,
@@ -104,16 +110,27 @@ export class ResearchCoordinator {
   private async buildBaseTask(
     userMessage: string,
     metadata: Record<string, unknown> = {},
+    workflowName: RootWorkflowName = "general_chat",
+    timestamp: string = new Date().toISOString(),
   ): Promise<string> {
     const portfolioSnapshot = await this.portfolio.load();
     const memoryContext = await this.loadMemoryContext();
     const portfolioContext = JSON.stringify(portfolioSnapshot, null, 2);
     const automationContext = buildAutomationContext(metadata);
+    const workflowContext = renderWorkflowContext(
+      this.tradingRuntimeExchange
+        ? await this.tradingRuntimeExchange.buildWorkflowContext(
+            workflowName,
+            inferTradingDateKey(timestamp, metadata),
+          )
+        : null,
+    );
     const attachmentContext = renderTelegramAttachmentContext(metadata);
     return [
       `User request: ${userMessage}`,
       "",
       automationContext ? `${automationContext}\n` : "",
+      workflowContext ? `${workflowContext}\n` : "",
       attachmentContext ? `${attachmentContext}\n` : "",
       "Portfolio snapshot:",
       portfolioContext,
@@ -129,8 +146,9 @@ export class ResearchCoordinator {
     userMessage: string,
     metadata: Record<string, unknown> = {},
     workflowName: RootWorkflowName = resolveWorkflowName(classifyIntent(userMessage), metadata),
+    timestamp: string = new Date().toISOString(),
   ): Promise<string> {
-    const baseTask = await this.buildBaseTask(userMessage, metadata);
+    const baseTask = await this.buildBaseTask(userMessage, metadata, workflowName, timestamp);
     const workflowPrompt = await this.prompts.composeWorkflowPrompt(workflowName);
     const delegationHint = buildDelegationHint(userMessage);
     return [

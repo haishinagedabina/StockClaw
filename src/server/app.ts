@@ -143,7 +143,7 @@ export class WebApp {
         timestamp: new Date().toISOString(),
         metadata:
           body.metadata && typeof body.metadata === "object"
-            ? (body.metadata as Record<string, unknown>)
+            ? sanitizeClientMetadata(body.metadata as Record<string, unknown>)
             : {},
       };
       return json(200, await orchestrator.handle(request));
@@ -264,4 +264,23 @@ function readTarget(value: string | null): "llm" | "mcp" | "all" {
 
 function readWriteTarget(value: string | undefined): "llm" | "mcp" {
   return value === "llm" ? "llm" : "mcp";
+}
+
+function sanitizeClientMetadata(metadata: Record<string, unknown>): Record<string, unknown> {
+  const reservedKeys = new Set([
+    "source",
+    "automationMode",
+    "tradingDate",
+    "cronJobId",
+    "cronJobName",
+    "cronReason",
+    "cronActionKind",
+    "cronTargetSessionId",
+    "cronTargetChannel",
+    "cronTargetUserId",
+    "cronAction",
+    "cronTrigger",
+    "cronTriggerContext",
+  ]);
+  return Object.fromEntries(Object.entries(metadata).filter(([key]) => !reservedKeys.has(key)));
 }

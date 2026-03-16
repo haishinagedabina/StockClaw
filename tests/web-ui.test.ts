@@ -31,6 +31,7 @@ describe("web control panel", () => {
 describe("web app routes", () => {
   let server: ReturnType<typeof createServer>;
   let baseUrl = "";
+  const handledRequests: Array<{ metadata: Record<string, unknown> }> = [];
 
   beforeAll(async () => {
     const orchestrator = {
@@ -66,16 +67,19 @@ describe("web app routes", () => {
           toolCalls: [],
         },
       ],
-      handle: async () => ({
-        intent: "chat",
-        response: {
-          requestId: "req-1",
-          sessionId: "session-1",
-          message: "ok",
-          blocks: [],
-          actions: [],
-        },
-      }),
+      handle: async (request: { metadata: Record<string, unknown> }) => {
+        handledRequests.push(request);
+        return {
+          intent: "chat",
+          response: {
+            requestId: "req-1",
+            sessionId: "session-1",
+            message: "ok",
+            blocks: [],
+            actions: [],
+          },
+        };
+      },
       getPortfolioPayload: async () => ({
         snapshot: {
           accountId: "paper",
@@ -213,6 +217,29 @@ describe("web app routes", () => {
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
     });
+  });
+
+  it("strips reserved automation metadata from web session messages", async () => {
+    handledRequests.length = 0;
+    const response = await fetch(`${baseUrl}/api/sessions/session-1/messages`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        message: "hello",
+        metadata: {
+          source: "cron",
+          automationMode: "eod_attribution",
+          tradingDate: "2026-03-17; rm -rf /",
+          cronJobId: "job-1",
+          safeKey: "keep-me",
+        },
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(handledRequests[0]?.metadata).toEqual({ safeKey: "keep-me" });
   });
 
   it("serves the control panel at root", async () => {
